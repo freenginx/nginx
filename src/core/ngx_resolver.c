@@ -982,11 +982,10 @@ ngx_resolve_addr(ngx_resolver_ctx_t *ctx)
 
         ngx_queue_remove(&rn->queue);
 
-        ngx_resolver_free(r, rn->query);
-        rn->query = NULL;
-#if (NGX_HAVE_INET6)
-        rn->query6 = NULL;
-#endif
+        if (rn->query) {
+            ngx_resolver_free(r, rn->query);
+            rn->query = NULL;
+        }
 
     } else {
         rn = ngx_resolver_calloc(r, sizeof(ngx_resolver_node_t));
@@ -3267,6 +3266,9 @@ ptr:
     }
 
     ngx_resolver_free(r, name.data);
+
+    ngx_resolver_free(r, rn->query);
+    rn->query = NULL;
 
     return;
 
