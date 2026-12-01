@@ -60,7 +60,7 @@ static ngx_int_t ngx_tcp_connect(ngx_resolver_connection_t *rec);
 
 static void ngx_resolver_cleanup(void *data);
 static void ngx_resolver_cleanup_tree(ngx_resolver_t *r, ngx_rbtree_t *tree);
-static ngx_int_t ngx_resolve_name_locked(ngx_resolver_t *r,
+static ngx_int_t ngx_resolve_name_internal(ngx_resolver_t *r,
     ngx_resolver_ctx_t *ctx, ngx_str_t *name);
 static void ngx_resolver_expire(ngx_resolver_t *r, ngx_rbtree_t *tree,
     ngx_queue_t *queue);
@@ -110,7 +110,6 @@ static void ngx_resolver_free_node(ngx_resolver_t *r, ngx_resolver_node_t *rn);
 static void *ngx_resolver_alloc(ngx_resolver_t *r, size_t size);
 static void *ngx_resolver_calloc(ngx_resolver_t *r, size_t size);
 static void ngx_resolver_free(ngx_resolver_t *r, void *p);
-static void ngx_resolver_free_locked(ngx_resolver_t *r, void *p);
 static void *ngx_resolver_dup(ngx_resolver_t *r, void *src, size_t size);
 static void ngx_resolver_link_waiting(ngx_resolver_t *r,
     ngx_resolver_node_t *rn, ngx_resolver_ctx_t *ctx);
@@ -477,23 +476,17 @@ ngx_resolve_name(ngx_resolver_ctx_t *ctx)
             ngx_sprintf(name.data, "_%V._tcp.%V", &ctx->service, &ctx->name);
         }
 
-        /* lock name mutex */
-
-        rc = ngx_resolve_name_locked(r, ctx, &name);
+        rc = ngx_resolve_name_internal(r, ctx, &name);
 
         ngx_resolver_free(r, name.data);
 
     } else {
-        /* lock name mutex */
-
-        rc = ngx_resolve_name_locked(r, ctx, &ctx->name);
+        rc = ngx_resolve_name_internal(r, ctx, &ctx->name);
     }
 
     if (rc == NGX_OK) {
         return NGX_OK;
     }
-
-    /* unlock name mutex */
 
     if (rc == NGX_AGAIN) {
         return NGX_OK;
@@ -533,8 +526,6 @@ ngx_resolve_name_done(ngx_resolver_ctx_t *ctx)
     if (ctx->event && ctx->event->timer_set) {
         ngx_del_timer(ctx->event);
     }
-
-    /* lock name mutex */
 
     if (ctx->nsrvs) {
         for (i = 0; i < ctx->nsrvs; i++) {
@@ -586,17 +577,11 @@ done:
         ngx_resolver_expire(r, &r->name_rbtree, &r->name_expire_queue);
     }
 
-    /* unlock name mutex */
-
-    /* lock alloc mutex */
-
     if (ctx->event) {
-        ngx_resolver_free_locked(r, ctx->event);
+        ngx_resolver_free(r, ctx->event);
     }
 
-    ngx_resolver_free_locked(r, ctx);
-
-    /* unlock alloc mutex */
+    ngx_resolver_free(r, ctx);
 
     if (r->event->timer_set && ngx_resolver_resend_empty(r)) {
         ngx_del_timer(r->event);
@@ -605,7 +590,7 @@ done:
 
 
 static ngx_int_t
-ngx_resolve_name_locked(ngx_resolver_t *r, ngx_resolver_ctx_t *ctx,
+ngx_resolve_name_internal(ngx_resolver_t *r, ngx_resolver_ctx_t *ctx,
     ngx_str_t *name)
 {
     uint32_t              hash;
@@ -718,7 +703,7 @@ ngx_resolve_name_locked(ngx_resolver_t *r, ngx_resolver_ctx_t *ctx,
                 cname.len = rn->cnlen;
                 cname.data = rn->u.cname;
 
-                return ngx_resolve_name_locked(r, ctx, &cname);
+                return ngx_resolve_name_internal(r, ctx, &cname);
             }
 
             ngx_resolver_link_waiting(r, rn, ctx);
@@ -751,10 +736,8 @@ ngx_resolve_name_locked(ngx_resolver_t *r, ngx_resolver_ctx_t *ctx,
 
         ngx_queue_remove(&rn->queue);
 
-        /* lock alloc mutex */
-
         if (rn->query) {
-            ngx_resolver_free_locked(r, rn->query);
+            ngx_resolver_free(r, rn->query);
             rn->query = NULL;
 #if (NGX_HAVE_INET6)
             rn->query6 = NULL;
@@ -762,30 +745,28 @@ ngx_resolve_name_locked(ngx_resolver_t *r, ngx_resolver_ctx_t *ctx,
         }
 
         if (rn->cnlen) {
-            ngx_resolver_free_locked(r, rn->u.cname);
+            ngx_resolver_free(r, rn->u.cname);
         }
 
         if (rn->naddrs > 1 && rn->naddrs != (u_short) -1) {
-            ngx_resolver_free_locked(r, rn->u.addrs);
+            ngx_resolver_free(r, rn->u.addrs);
         }
 
 #if (NGX_HAVE_INET6)
         if (rn->naddrs6 > 1 && rn->naddrs6 != (u_short) -1) {
-            ngx_resolver_free_locked(r, rn->u6.addrs6);
+            ngx_resolver_free(r, rn->u6.addrs6);
         }
 #endif
 
         if (rn->nsrvs) {
             for (i = 0; i < (ngx_uint_t) rn->nsrvs; i++) {
                 if (rn->u.srvs[i].name.data) {
-                    ngx_resolver_free_locked(r, rn->u.srvs[i].name.data);
+                    ngx_resolver_free(r, rn->u.srvs[i].name.data);
                 }
             }
 
-            ngx_resolver_free_locked(r, rn->u.srvs);
+            ngx_resolver_free(r, rn->u.srvs);
         }
-
-        /* unlock alloc mutex */
 
     } else {
 
@@ -940,8 +921,6 @@ ngx_resolve_addr(ngx_resolver_ctx_t *ctx)
         sin6 = (struct sockaddr_in6 *) ctx->addr.sockaddr;
         hash = ngx_crc32_short(sin6->sin6_addr.s6_addr, 16);
 
-        /* lock addr mutex */
-
         rn = ngx_resolver_lookup_addr6(r, &sin6->sin6_addr, hash);
 
         tree = &r->addr6_rbtree;
@@ -954,8 +933,6 @@ ngx_resolve_addr(ngx_resolver_ctx_t *ctx)
     default: /* AF_INET */
         sin = (struct sockaddr_in *) ctx->addr.sockaddr;
         addr = ntohl(sin->sin_addr.s_addr);
-
-        /* lock addr mutex */
 
         rn = ngx_resolver_lookup_addr(r, addr);
 
@@ -985,8 +962,6 @@ ngx_resolve_addr(ngx_resolver_ctx_t *ctx)
             ctx->name.len = rn->nlen;
             ctx->name.data = name;
 
-            /* unlock addr mutex */
-
             ctx->state = NGX_OK;
             ctx->valid = rn->valid;
 
@@ -1006,8 +981,6 @@ ngx_resolve_addr(ngx_resolver_ctx_t *ctx)
 
             ctx->state = NGX_AGAIN;
             ctx->async = 1;
-
-            /* unlock addr mutex */
 
             return NGX_OK;
         }
@@ -1098,8 +1071,6 @@ ngx_resolve_addr(ngx_resolver_ctx_t *ctx)
 
     ngx_resolver_link_waiting(r, rn, ctx);
 
-    /* unlock addr mutex */
-
     ctx->state = NGX_AGAIN;
     ctx->async = 1;
 
@@ -1116,8 +1087,6 @@ failed:
 
         ngx_resolver_free(r, rn);
     }
-
-    /* unlock addr mutex */
 
     if (ctx->event) {
         ngx_resolver_free(r, ctx->event);
@@ -1161,8 +1130,6 @@ ngx_resolve_addr_done(ngx_resolver_ctx_t *ctx)
         ngx_del_timer(ctx->event);
     }
 
-    /* lock addr mutex */
-
     if (ctx->state == NGX_AGAIN || ctx->state == NGX_RESOLVE_TIMEDOUT) {
 
         rn = ctx->node;
@@ -1200,17 +1167,11 @@ done:
 
     ngx_resolver_expire(r, tree, expire_queue);
 
-    /* unlock addr mutex */
-
-    /* lock alloc mutex */
-
     if (ctx->event) {
-        ngx_resolver_free_locked(r, ctx->event);
+        ngx_resolver_free(r, ctx->event);
     }
 
-    ngx_resolver_free_locked(r, ctx);
-
-    /* unlock alloc mutex */
+    ngx_resolver_free(r, ctx);
 
     if (r->event->timer_set && ngx_resolver_resend_empty(r)) {
         ngx_del_timer(r->event);
@@ -1437,27 +1398,15 @@ ngx_resolver_resend_handler(ngx_event_t *ev)
     ngx_log_debug0(NGX_LOG_DEBUG_CORE, r->log, 0,
                    "resolver resend handler");
 
-    /* lock name mutex */
-
     ntimer = ngx_resolver_resend(r, &r->name_rbtree, &r->name_resend_queue);
 
     stimer = ngx_resolver_resend(r, &r->srv_rbtree, &r->srv_resend_queue);
 
-    /* unlock name mutex */
-
-    /* lock addr mutex */
-
     atimer = ngx_resolver_resend(r, &r->addr_rbtree, &r->addr_resend_queue);
-
-    /* unlock addr mutex */
 
 #if (NGX_HAVE_INET6)
 
-    /* lock addr6 mutex */
-
     a6timer = ngx_resolver_resend(r, &r->addr6_rbtree, &r->addr6_resend_queue);
-
-    /* unlock addr6 mutex */
 
 #endif
 
@@ -1942,8 +1891,6 @@ ngx_resolver_process_a(ngx_resolver_t *r, u_char *buf, size_t n,
     ngx_log_debug1(NGX_LOG_DEBUG_CORE, r->log, 0, "resolver qs:%V", &name);
 
     hash = ngx_crc32_short(name.data, name.len);
-
-    /* lock name mutex */
 
     rn = ngx_resolver_lookup_name(r, &name, hash);
 
@@ -2521,7 +2468,7 @@ ngx_resolver_process_a(ngx_resolver_t *r, u_char *buf, size_t n,
                 next->node = NULL;
             }
 
-            (void) ngx_resolve_name_locked(r, ctx, &name);
+            (void) ngx_resolve_name_internal(r, ctx, &name);
         }
 
         return;
@@ -2537,8 +2484,6 @@ short_response:
 
 invalid:
 
-    /* unlock name mutex */
-
     ngx_log_error(r->log_level, r->log, 0, err);
 
     return;
@@ -2546,8 +2491,6 @@ invalid:
 failed:
 
 next:
-
-    /* unlock name mutex */
 
     return;
 }
@@ -2898,7 +2841,7 @@ ngx_resolver_process_srv(ngx_resolver_t *r, u_char *buf, size_t n,
                 next->node = NULL;
             }
 
-            (void) ngx_resolve_name_locked(r, ctx, &name);
+            (void) ngx_resolve_name_internal(r, ctx, &name);
         }
 
         return;
@@ -2914,15 +2857,11 @@ short_response:
 
 invalid:
 
-    /* unlock name mutex */
-
     ngx_log_error(r->log_level, r->log, 0, err);
 
     return;
 
 failed:
-
-    /* unlock name mutex */
 
     return;
 }
@@ -3110,8 +3049,6 @@ ngx_resolver_process_ptr(ngx_resolver_t *r, u_char *buf, size_t n,
     if (ngx_strcasecmp(&buf[i], (u_char *) "\7in-addr\4arpa") == 0) {
         i += sizeof("\7in-addr\4arpa");
 
-        /* lock addr mutex */
-
         rn = ngx_resolver_lookup_addr(r, addr);
 
         tree = &r->addr_rbtree;
@@ -3152,8 +3089,6 @@ invalid_in_addr_arpa:
 
     if (ngx_strcasecmp(&buf[i], (u_char *) "\3ip6\4arpa") == 0) {
         i += sizeof("\3ip6\4arpa");
-
-        /* lock addr mutex */
 
         hash = ngx_crc32_short(addr6.s6_addr, 16);
         rn = ngx_resolver_lookup_addr6(r, &addr6, hash);
@@ -3296,8 +3231,6 @@ valid:
         i += len;
     }
 
-    /* unlock addr mutex */
-
     ngx_log_error(r->log_level, r->log, 0,
                   "no PTR type in DNS response");
     return;
@@ -3354,15 +3287,11 @@ short_response:
 
 invalid:
 
-    /* unlock addr mutex */
-
     ngx_log_error(r->log_level, r->log, 0, err);
 
     return;
 
 failed:
-
-    /* unlock addr mutex */
 
     return;
 }
@@ -4064,43 +3993,39 @@ ngx_resolver_free_node(ngx_resolver_t *r, ngx_resolver_node_t *rn)
 {
     ngx_uint_t  i;
 
-    /* lock alloc mutex */
-
     if (rn->query) {
-        ngx_resolver_free_locked(r, rn->query);
+        ngx_resolver_free(r, rn->query);
     }
 
     if (rn->name) {
-        ngx_resolver_free_locked(r, rn->name);
+        ngx_resolver_free(r, rn->name);
     }
 
     if (rn->cnlen) {
-        ngx_resolver_free_locked(r, rn->u.cname);
+        ngx_resolver_free(r, rn->u.cname);
     }
 
     if (rn->naddrs > 1 && rn->naddrs != (u_short) -1) {
-        ngx_resolver_free_locked(r, rn->u.addrs);
+        ngx_resolver_free(r, rn->u.addrs);
     }
 
 #if (NGX_HAVE_INET6)
     if (rn->naddrs6 > 1 && rn->naddrs6 != (u_short) -1) {
-        ngx_resolver_free_locked(r, rn->u6.addrs6);
+        ngx_resolver_free(r, rn->u6.addrs6);
     }
 #endif
 
     if (rn->nsrvs) {
         for (i = 0; i < (ngx_uint_t) rn->nsrvs; i++) {
             if (rn->u.srvs[i].name.data) {
-                ngx_resolver_free_locked(r, rn->u.srvs[i].name.data);
+                ngx_resolver_free(r, rn->u.srvs[i].name.data);
             }
         }
 
-        ngx_resolver_free_locked(r, rn->u.srvs);
+        ngx_resolver_free(r, rn->u.srvs);
     }
 
-    ngx_resolver_free_locked(r, rn);
-
-    /* unlock alloc mutex */
+    ngx_resolver_free(r, rn);
 }
 
 
@@ -4109,11 +4034,7 @@ ngx_resolver_alloc(ngx_resolver_t *r, size_t size)
 {
     u_char  *p;
 
-    /* lock alloc mutex */
-
     p = ngx_alloc(size, r->log);
-
-    /* unlock alloc mutex */
 
     return p;
 }
@@ -4136,17 +4057,6 @@ ngx_resolver_calloc(ngx_resolver_t *r, size_t size)
 
 static void
 ngx_resolver_free(ngx_resolver_t *r, void *p)
-{
-    /* lock alloc mutex */
-
-    ngx_free(p);
-
-    /* unlock alloc mutex */
-}
-
-
-static void
-ngx_resolver_free_locked(ngx_resolver_t *r, void *p)
 {
     ngx_free(p);
 }
