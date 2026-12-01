@@ -988,6 +988,10 @@ ngx_resolve_addr(ngx_resolver_ctx_t *ctx)
             rn->query = NULL;
         }
 
+        if (rn->name) {
+            ngx_resolver_free(r, rn->name);
+        }
+
     } else {
         rn = ngx_resolver_calloc(r, sizeof(ngx_resolver_node_t));
         if (rn == NULL) {
@@ -3235,7 +3239,7 @@ ptr:
     if (name.len != (size_t) rn->nlen
         || ngx_strncmp(name.data, rn->name, name.len) != 0)
     {
-        if (rn->nlen) {
+        if (rn->name) {
             ngx_resolver_free(r, rn->name);
         }
 
