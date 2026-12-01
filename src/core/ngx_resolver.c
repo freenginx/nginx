@@ -770,7 +770,7 @@ ngx_resolve_name_internal(ngx_resolver_t *r, ngx_resolver_ctx_t *ctx,
 
     } else {
 
-        rn = ngx_resolver_alloc(r, sizeof(ngx_resolver_node_t));
+        rn = ngx_resolver_calloc(r, sizeof(ngx_resolver_node_t));
         if (rn == NULL) {
             return NGX_ERROR;
         }
@@ -783,11 +783,6 @@ ngx_resolve_name_internal(ngx_resolver_t *r, ngx_resolver_ctx_t *ctx,
 
         rn->node.key = hash;
         rn->nlen = (u_short) name->len;
-        rn->query = NULL;
-#if (NGX_HAVE_INET6)
-        rn->query6 = NULL;
-#endif
-        rn->waiting = NULL;
 
         ngx_rbtree_insert(tree, &rn->node);
     }
@@ -994,7 +989,7 @@ ngx_resolve_addr(ngx_resolver_ctx_t *ctx)
 #endif
 
     } else {
-        rn = ngx_resolver_alloc(r, sizeof(ngx_resolver_node_t));
+        rn = ngx_resolver_calloc(r, sizeof(ngx_resolver_node_t));
         if (rn == NULL) {
             goto failed;
         }
@@ -1011,12 +1006,6 @@ ngx_resolve_addr(ngx_resolver_ctx_t *ctx)
         default: /* AF_INET */
             rn->node.key = addr;
         }
-
-        rn->query = NULL;
-#if (NGX_HAVE_INET6)
-        rn->query6 = NULL;
-#endif
-        rn->waiting = NULL;
 
         ngx_rbtree_insert(tree, &rn->node);
     }
