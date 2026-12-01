@@ -2863,7 +2863,7 @@ ngx_http_upstream_test_connect(ngx_connection_t *c)
 
 #if (NGX_HAVE_KQUEUE)
 
-    if (ngx_event_flags & NGX_USE_KQUEUE_EVENT)  {
+    if (ngx_event_flags & NGX_USE_KQUEUE_EVENT) {
         if (c->write->pending_eof || c->read->pending_eof) {
             if (c->write->pending_eof) {
                 err = c->write->kq_errno;

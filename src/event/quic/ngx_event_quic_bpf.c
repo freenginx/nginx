@@ -416,7 +416,7 @@ ngx_quic_bpf_get_group(ngx_cycle_t *cycle, ngx_listening_t *ls)
 
 
 static ngx_int_t
-ngx_quic_bpf_group_add_socket(ngx_cycle_t *cycle,  ngx_listening_t *ls)
+ngx_quic_bpf_group_add_socket(ngx_cycle_t *cycle, ngx_listening_t *ls)
 {
     uint64_t                cookie;
     ngx_quic_bpf_conf_t    *bcf;

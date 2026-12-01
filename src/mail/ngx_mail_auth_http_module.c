@@ -402,7 +402,7 @@ ngx_mail_auth_http_ignore_status_line(ngx_mail_session_t *s,
     ngx_mail_auth_http_ctx_t *ctx)
 {
     u_char  *p, ch;
-    enum  {
+    enum {
         sw_start = 0,
         sw_H,
         sw_HT,
