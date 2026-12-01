@@ -969,6 +969,7 @@ ngx_resolve_addr(ngx_resolver_ctx_t *ctx)
 
         if (rn->waiting) {
             if (ngx_resolver_set_timeout(r, ctx) != NGX_OK) {
+                ngx_resolver_free(r, ctx);
                 return NGX_ERROR;
             }
 
