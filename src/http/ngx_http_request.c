@@ -2755,13 +2755,15 @@ ngx_http_finalize_request(ngx_http_request_t *r, ngx_int_t rc)
 static void
 ngx_http_terminate_request(ngx_http_request_t *r, ngx_int_t rc)
 {
+    ngx_connection_t      *c;
     ngx_http_cleanup_t    *cln;
     ngx_http_request_t    *mr;
     ngx_http_ephemeral_t  *e;
 
+    c = r->connection;
     mr = r->main;
 
-    ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+    ngx_log_debug1(NGX_LOG_DEBUG_HTTP, c->log, 0,
                    "http terminate request count:%d", mr->count);
 
     mr->terminated = 1;
@@ -2781,16 +2783,16 @@ ngx_http_terminate_request(ngx_http_request_t *r, ngx_int_t rc)
         cln = cln->next;
     }
 
-    ngx_log_debug2(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+    ngx_log_debug2(NGX_LOG_DEBUG_HTTP, c->log, 0,
                    "http terminate cleanup count:%d blk:%d",
                    mr->count, mr->blocked);
 
     if (mr->write_event_handler) {
 
         if (mr->blocked) {
-            r = r->connection->data;
+            r = c->data;
 
-            r->connection->error = 1;
+            c->error = 1;
             r->write_event_handler = ngx_http_request_finalizer;
 
             return;
@@ -3859,19 +3861,19 @@ ngx_http_close_request(ngx_http_request_t *r, ngx_int_t rc)
 void
 ngx_http_free_request(ngx_http_request_t *r, ngx_int_t rc)
 {
-    ngx_log_t                 *log;
     ngx_pool_t                *pool;
     struct linger              linger;
+    ngx_connection_t          *c;
     ngx_http_cleanup_t        *cln;
     ngx_http_log_ctx_t        *ctx;
     ngx_http_core_loc_conf_t  *clcf;
 
-    log = r->connection->log;
+    c = r->connection;
 
-    ngx_log_debug0(NGX_LOG_DEBUG_HTTP, log, 0, "http close request");
+    ngx_log_debug0(NGX_LOG_DEBUG_HTTP, c->log, 0, "http close request");
 
     if (r->pool == NULL) {
-        ngx_log_error(NGX_LOG_ALERT, log, 0, "http request already closed");
+        ngx_log_error(NGX_LOG_ALERT, c->log, 0, "http request already closed");
         return;
     }
 
@@ -3898,19 +3900,19 @@ ngx_http_free_request(ngx_http_request_t *r, ngx_int_t rc)
 
 #endif
 
-    if (rc > 0 && (r->headers_out.status == 0 || r->connection->sent == 0)) {
+    if (rc > 0 && (r->headers_out.status == 0 || c->sent == 0)) {
         r->headers_out.status = rc;
     }
 
     if (!r->logged) {
-        log->action = "logging request";
+        c->log->action = "logging request";
 
         ngx_http_log_request(r);
     }
 
-    log->action = "closing request";
+    c->log->action = "closing request";
 
-    if (r->connection->timedout
+    if (c->timedout
 #if (NGX_HTTP_V3)
         && r->connection->quic == NULL
 #endif
@@ -3925,19 +3927,19 @@ ngx_http_free_request(ngx_http_request_t *r, ngx_int_t rc)
             if (setsockopt(r->connection->fd, SOL_SOCKET, SO_LINGER,
                            (const void *) &linger, sizeof(struct linger)) == -1)
             {
-                ngx_log_error(NGX_LOG_ALERT, log, ngx_socket_errno,
+                ngx_log_error(NGX_LOG_ALERT, c->log, ngx_socket_errno,
                               "setsockopt(SO_LINGER) failed");
             }
         }
     }
 
     /* the various request strings were allocated from r->pool */
-    ctx = log->data;
+    ctx = c->log->data;
     ctx->request = NULL;
 
     r->request_line.len = 0;
 
-    r->connection->destroyed = 1;
+    c->destroyed = 1;
 
     /*
      * Setting r->pool to NULL will increase probability to catch double close
