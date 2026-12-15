@@ -1295,9 +1295,10 @@ ngx_free_connection(ngx_connection_t *c)
 void
 ngx_close_connection(ngx_connection_t *c)
 {
-    ngx_err_t     err;
-    ngx_uint_t    log_error, level;
-    ngx_socket_t  fd;
+    ngx_err_t      err;
+    ngx_log_t     *log;
+    ngx_uint_t     log_error, level;
+    ngx_socket_t   fd;
 
     if (c->fd == (ngx_socket_t) -1) {
         ngx_log_error(NGX_LOG_ALERT, c->log, 0, "connection already closed");
@@ -1342,6 +1343,9 @@ ngx_close_connection(ngx_connection_t *c)
 
     log_error = c->log_error;
 
+    log = c->log;
+    c->log = ngx_cycle->log;
+
     ngx_free_connection(c);
 
     fd = c->fd;
@@ -1375,7 +1379,7 @@ ngx_close_connection(ngx_connection_t *c)
             level = NGX_LOG_CRIT;
         }
 
-        ngx_log_error(level, c->log, err, ngx_close_socket_n " %d failed", fd);
+        ngx_log_error(level, log, err, ngx_close_socket_n " %d failed", fd);
     }
 }
 
