@@ -106,6 +106,8 @@ typedef struct {
     size_t                dinf_size;
     size_t                size;
 
+    u_char                mdhd_version;
+
     ngx_chain_t           out[NGX_HTTP_MP4_LAST_ATOM + 1];
 
     ngx_buf_t             trak_atom_buf;
@@ -1776,7 +1778,7 @@ typedef struct {
 static ngx_int_t
 ngx_http_mp4_read_mdhd_atom(ngx_http_mp4_file_t *mp4, uint64_t atom_data_size)
 {
-    u_char                 *atom_header;
+    u_char                 *atom_header, version;
     size_t                  atom_size;
     uint32_t                timescale;
     uint64_t                duration, start_time, length_time;
@@ -1800,6 +1802,7 @@ ngx_http_mp4_read_mdhd_atom(ngx_http_mp4_file_t *mp4, uint64_t atom_data_size)
 
     if (mdhd_atom->version[0] == 0) {
         /* version 0: everything is 32-bit */
+        version = 0;
         timescale = ngx_mp4_get_32value(mdhd_atom->timescale);
         duration = ngx_mp4_get_32value(mdhd_atom->duration);
 
@@ -1813,6 +1816,7 @@ ngx_http_mp4_read_mdhd_atom(ngx_http_mp4_file_t *mp4, uint64_t atom_data_size)
             return NGX_ERROR;
         }
 
+        version = 1;
         timescale = ngx_mp4_get_32value(mdhd64_atom->timescale);
         duration = ngx_mp4_get_64value(mdhd64_atom->duration);
     }
@@ -1854,6 +1858,7 @@ ngx_http_mp4_read_mdhd_atom(ngx_http_mp4_file_t *mp4, uint64_t atom_data_size)
     }
 
     trak->mdhd_size = atom_size;
+    trak->mdhd_version = version;
     trak->timescale = timescale;
     trak->duration = duration;
 
@@ -1888,7 +1893,7 @@ ngx_http_mp4_update_mdhd_atom(ngx_http_mp4_file_t *mp4,
     mdhd_atom = (ngx_mp4_mdhd_atom_t *) atom->pos;
     mdhd64_atom = (ngx_mp4_mdhd64_atom_t *) atom->pos;
 
-    if (mdhd_atom->version[0] == 0) {
+    if (trak->mdhd_version == 0) {
         ngx_mp4_set_32value(mdhd_atom->duration, trak->duration);
 
     } else {
