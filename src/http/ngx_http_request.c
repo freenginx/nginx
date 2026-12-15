@@ -2780,6 +2780,12 @@ ngx_http_terminate_request(ngx_http_request_t *r, ngx_int_t rc)
             cln->handler(cln->data);
         }
 
+        if (c->destroyed) {
+            ngx_log_error(NGX_LOG_ALERT, c->log, 0,
+                          "http request already closed");
+            return;
+        }
+
         cln = cln->next;
     }
 
@@ -3872,7 +3878,7 @@ ngx_http_free_request(ngx_http_request_t *r, ngx_int_t rc)
 
     ngx_log_debug0(NGX_LOG_DEBUG_HTTP, c->log, 0, "http close request");
 
-    if (r->pool == NULL) {
+    if (c->destroyed || r->pool == NULL) {
         ngx_log_error(NGX_LOG_ALERT, c->log, 0, "http request already closed");
         return;
     }
@@ -3883,6 +3889,12 @@ ngx_http_free_request(ngx_http_request_t *r, ngx_int_t rc)
     while (cln) {
         if (cln->handler) {
             cln->handler(cln->data);
+        }
+
+        if (c->destroyed) {
+            ngx_log_error(NGX_LOG_ALERT, c->log, 0,
+                          "http request already closed");
+            return;
         }
 
         cln = cln->next;
