@@ -971,11 +971,16 @@ ngx_http_variable_unknown_header(ngx_http_request_t *r,
 {
     u_char           *p, ch;
     size_t            len;
+    ngx_str_t         key;
     ngx_uint_t        i, n;
     ngx_table_elt_t  *header, *h, **ph;
 
+    h = NULL;
     ph = &h;
     len = 0;
+
+    key.len = var->len - prefix;
+    key.data = var->data + prefix;
 
     header = part->elts;
 
@@ -995,26 +1000,40 @@ ngx_http_variable_unknown_header(ngx_http_request_t *r,
             continue;
         }
 
-        if (header[i].key.len != var->len - prefix) {
+        if (header[i].key.len != key.len) {
             continue;
         }
 
-        for (n = 0; n < var->len - prefix; n++) {
-            ch = header[i].key.data[n];
+        if (h == NULL) {
 
-            if (ch >= 'A' && ch <= 'Z') {
-                ch |= 0x20;
+            /*
+             * find the first header which matches the variable name,
+             * ignoring "_" vs "-" difference, and then all additional
+             * headers with the same name
+             */
 
-            } else if (ch == '-') {
-                ch = '_';
+            for (n = 0; n < key.len; n++) {
+                ch = header[i].key.data[n];
+
+                if (ch >= 'A' && ch <= 'Z') {
+                    ch |= 0x20;
+
+                } else if (ch == '-') {
+                    ch = '_';
+                }
+
+                if (key.data[n] != ch) {
+                    break;
+                }
             }
 
-            if (var->data[n + prefix] != ch) {
-                break;
+            if (n != key.len) {
+                continue;
             }
-        }
 
-        if (n != var->len - prefix) {
+            key.data = header[i].key.data;
+
+        } else if (ngx_strcasecmp(key.data, header[i].key.data) != 0) {
             continue;
         }
 
