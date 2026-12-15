@@ -2842,12 +2842,13 @@ ngx_http_finalize_connection(ngx_http_request_t *r)
 
     if (r->main->count != 1) {
 
-        if (r->discarding_body) {
+        if (r->main->discarding_body) {
             r->read_event_handler = ngx_http_discarded_request_body_handler;
             ngx_add_timer(r->connection->read, clcf->lingering_timeout);
 
-            if (r->lingering_time == 0) {
-                r->lingering_time = ngx_current_msec + clcf->lingering_time;
+            if (r->main->lingering_time == 0) {
+                r->main->lingering_time = ngx_current_msec
+                                          + clcf->lingering_time;
             }
         }
 
@@ -2899,7 +2900,7 @@ ngx_http_set_write_handler(ngx_http_request_t *r)
 
     r->http_state = NGX_HTTP_WRITING_REQUEST_STATE;
 
-    r->read_event_handler = r->discarding_body ?
+    r->read_event_handler = r->main->discarding_body ?
                                 ngx_http_discarded_request_body_handler:
                                 ngx_http_test_reading;
     r->write_event_handler = ngx_http_writer;

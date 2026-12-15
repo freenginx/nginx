@@ -822,6 +822,12 @@ ngx_http_discarded_request_body_handler(ngx_http_request_t *r)
     ngx_connection_t          *c;
     ngx_http_core_loc_conf_t  *clcf;
 
+    if (!r->main->discarding_body) {
+        r->read_event_handler = ngx_http_block_reading;
+        return;
+    }
+
+    r = r->main;
     c = r->connection;
     rev = c->read;
 
