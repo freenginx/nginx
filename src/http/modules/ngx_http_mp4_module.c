@@ -1874,7 +1874,7 @@ ngx_http_mp4_read_mdhd_atom(ngx_http_mp4_file_t *mp4, uint64_t atom_data_size)
 
 static void
 ngx_http_mp4_update_mdhd_atom(ngx_http_mp4_file_t *mp4,
-            ngx_http_mp4_trak_t *trak)
+    ngx_http_mp4_trak_t *trak)
 {
     ngx_buf_t              *atom;
     ngx_mp4_mdhd_atom_t    *mdhd_atom;
