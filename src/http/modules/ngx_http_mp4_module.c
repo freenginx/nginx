@@ -988,37 +988,28 @@ ngx_http_mp4_read_atom(ngx_http_mp4_file_t *mp4,
             return NGX_OK;
         }
 
-        if (atom_size < sizeof(ngx_mp4_atom_header_t)) {
+        if (atom_size == 1) {
 
-            if (atom_size == 1) {
-
-                if (ngx_http_mp4_read(mp4, sizeof(ngx_mp4_atom_header64_t))
-                    != NGX_OK)
-                {
-                    return NGX_ERROR;
-                }
-
-                /* 64-bit atom size */
-                atom_header = mp4->buffer_pos;
-                atom_size = ngx_mp4_get_64value(atom_header + 8);
-                atom_header_size = sizeof(ngx_mp4_atom_header64_t);
-
-                if (atom_size < sizeof(ngx_mp4_atom_header64_t)) {
-                    ngx_log_error(NGX_LOG_ERR, mp4->file.log, 0,
-                                  "\"%s\" mp4 atom is too small:%uL",
-                                  mp4->file.name.data, atom_size);
-                    return NGX_ERROR;
-                }
-
-            } else {
-                ngx_log_error(NGX_LOG_ERR, mp4->file.log, 0,
-                              "\"%s\" mp4 atom is too small:%uL",
-                              mp4->file.name.data, atom_size);
+            if (ngx_http_mp4_read(mp4, sizeof(ngx_mp4_atom_header64_t))
+                != NGX_OK)
+            {
                 return NGX_ERROR;
             }
+
+            /* 64-bit atom size */
+            atom_header = mp4->buffer_pos;
+            atom_size = ngx_mp4_get_64value(atom_header + 8);
+            atom_header_size = sizeof(ngx_mp4_atom_header64_t);
         }
 
-        if (ngx_http_mp4_read(mp4, sizeof(ngx_mp4_atom_header_t)) != NGX_OK) {
+        if (atom_size < atom_header_size) {
+            ngx_log_error(NGX_LOG_ERR, mp4->file.log, 0,
+                          "\"%s\" mp4 atom is too small:%uL",
+                          mp4->file.name.data, atom_size);
+            return NGX_ERROR;
+        }
+
+        if (ngx_http_mp4_read(mp4, atom_header_size) != NGX_OK) {
             return NGX_ERROR;
         }
 
