@@ -1869,7 +1869,7 @@ ngx_http_scgi_init_params(ngx_conf_t *cf, ngx_http_scgi_loc_conf_t *conf,
         copy->len = src[i].key.len + 1;
 
         p = (u_char *) copy + sizeof(ngx_http_script_copy_code_t);
-        (void) ngx_cpystrn(p, src[i].key.data, src[i].key.len + 1);
+        ngx_memcpy(p, src[i].key.data, src[i].key.len + 1);
 
 
         ngx_memzero(&sc, sizeof(ngx_http_script_compile_t));
