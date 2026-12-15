@@ -265,7 +265,8 @@ static ngx_int_t ngx_http_mp4_atofp(u_char *line, size_t n, size_t point);
 static ngx_int_t ngx_http_mp4_process(ngx_http_mp4_file_t *mp4);
 static ngx_int_t ngx_http_mp4_read_atom(ngx_http_mp4_file_t *mp4,
     ngx_http_mp4_atom_handler_t *atom, uint64_t atom_data_size);
-static ngx_int_t ngx_http_mp4_read(ngx_http_mp4_file_t *mp4, size_t size);
+static ngx_int_t ngx_http_mp4_read(ngx_http_mp4_file_t *mp4, off_t end,
+    size_t size);
 static ngx_int_t ngx_http_mp4_read_ftyp_atom(ngx_http_mp4_file_t *mp4,
     uint64_t atom_data_size);
 static ngx_int_t ngx_http_mp4_read_moov_atom(ngx_http_mp4_file_t *mp4,
@@ -974,7 +975,7 @@ ngx_http_mp4_read_atom(ngx_http_mp4_file_t *mp4,
 
     while (mp4->offset < end) {
 
-        if (ngx_http_mp4_read(mp4, sizeof(uint32_t)) != NGX_OK) {
+        if (ngx_http_mp4_read(mp4, end, sizeof(uint32_t)) != NGX_OK) {
             return NGX_ERROR;
         }
 
@@ -990,7 +991,7 @@ ngx_http_mp4_read_atom(ngx_http_mp4_file_t *mp4,
 
         if (atom_size == 1) {
 
-            if (ngx_http_mp4_read(mp4, sizeof(ngx_mp4_atom_header64_t))
+            if (ngx_http_mp4_read(mp4, end, sizeof(ngx_mp4_atom_header64_t))
                 != NGX_OK)
             {
                 return NGX_ERROR;
@@ -1009,7 +1010,7 @@ ngx_http_mp4_read_atom(ngx_http_mp4_file_t *mp4,
             return NGX_ERROR;
         }
 
-        if (ngx_http_mp4_read(mp4, atom_header_size) != NGX_OK) {
+        if (ngx_http_mp4_read(mp4, end, atom_header_size) != NGX_OK) {
             return NGX_ERROR;
         }
 
@@ -1055,7 +1056,7 @@ ngx_http_mp4_read_atom(ngx_http_mp4_file_t *mp4,
 
 
 static ngx_int_t
-ngx_http_mp4_read(ngx_http_mp4_file_t *mp4, size_t size)
+ngx_http_mp4_read(ngx_http_mp4_file_t *mp4, off_t end, size_t size)
 {
     ssize_t  n;
 
@@ -1070,6 +1071,12 @@ ngx_http_mp4_read(ngx_http_mp4_file_t *mp4, size_t size)
     if (mp4->buffer_size < size) {
         ngx_log_error(NGX_LOG_ERR, mp4->file.log, 0,
                       "\"%s\" mp4 file truncated", mp4->file.name.data);
+        return NGX_ERROR;
+    }
+
+    if (mp4->offset + (off_t) size > end) {
+        ngx_log_error(NGX_LOG_ERR, mp4->file.log, 0,
+                      "\"%s\" mp4 atom truncated", mp4->file.name.data);
         return NGX_ERROR;
     }
 
@@ -1212,7 +1219,10 @@ ngx_http_mp4_read_moov_atom(ngx_http_mp4_file_t *mp4, uint64_t atom_data_size)
                          + NGX_HTTP_MP4_MOOV_BUFFER_EXCESS * no_mdat;
     }
 
-    if (ngx_http_mp4_read(mp4, (size_t) atom_data_size) != NGX_OK) {
+    if (ngx_http_mp4_read(mp4, mp4->offset + atom_data_size,
+                          (size_t) atom_data_size)
+        != NGX_OK)
+    {
         return NGX_ERROR;
     }
 
