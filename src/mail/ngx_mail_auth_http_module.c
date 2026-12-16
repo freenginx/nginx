@@ -934,6 +934,10 @@ ngx_mail_auth_http_process_headers(ngx_mail_session_t *s,
             /* check connection limits */
 
             if (ngx_mail_limit_conn_handler(s) != NGX_OK) {
+
+                /* the session might be already closed */
+
+                ctx->pool->log = ngx_cycle->log;
                 ngx_destroy_pool(ctx->pool);
                 return NGX_ERROR;
             }
